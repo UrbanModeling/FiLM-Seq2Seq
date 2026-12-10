@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-聚类脚本（导出画图用 CSV）
-- 输入: 历史与特征表 CSV（至少包含 UID, year, pop, light_mean, height_std）
-- 输出: 每个 UID 的特征与聚类标签（用于后续绘图）
-特征：
+Clustering (exports CSV for plotting)
+- Input: city panel CSV (UID, year, pop, light_mean, height_std, ...)
+- Output: features and cluster label per UID
+Features:
   ua_growth        = pop(2020) - pop(2001)
   light_growth     = light_mean(2020) - light_mean(2001)
   height_std_2015  = height_std(2015)
-聚类：
-  先对三维特征做“有符号对数(slog)”，再标准化后 KMeans
+Clustering:
+    signed log (slog) -> standardize -> KMeans
 """
 import os
 import numpy as np
@@ -16,18 +16,18 @@ import pandas as pd
 from sklearn.preprocessing import StandardScaler
 from sklearn.cluster import KMeans
 
-# ======= 参数（自行修改）=======
+# ======= Parameters =======
 CSV_IN  = r"data/merged_annex1_v9_sspco2_units.csv"
 OUT_CSV = r"output/v18/cluster_for_plot_v18.csv"
 K = 5
 RANDOM_STATE = 0
 
-# ======= 工具：有符号对数 =======
+# ======= Signed log =======
 def slog(x):
     x = np.asarray(x, float)
     return np.sign(x) * np.log10(np.abs(x) + 1.0)
 
-# ======= 读数据并构造特征（原值）=======
+# ======= Load and build features =======
 need = ['UID', 'year', 'builtup_area', 'light_mean', 'height_std']
 df = pd.read_csv(CSV_IN, low_memory=False)[need].copy()
 df = df[df['year'].isin([2001, 2015, 2020])]
@@ -43,7 +43,7 @@ feat['height_std_2015']  = hs
 
 feat = feat.replace([np.inf, -np.inf], np.nan).dropna()
 
-# ======= 聚类：slog -> 标准化 -> KMeans =======
+# ======= Cluster: slog -> standardize -> KMeans =======
 X_raw  = feat[['ua_growth','light_growth','height_std_2015']].to_numpy()
 X_slog = np.column_stack([slog(X_raw[:,0]), slog(X_raw[:,1]), slog(X_raw[:,2])])
 Xz     = StandardScaler().fit_transform(X_slog)
@@ -51,7 +51,7 @@ Xz     = StandardScaler().fit_transform(X_slog)
 km = KMeans(n_clusters=K, n_init=10, random_state=RANDOM_STATE)
 labels = km.fit_predict(Xz)
 
-# ======= 导出（原值 + 聚类标签）=======
+# ======= Export (raw values + labels) =======
 out = feat.copy()
 out['cluster'] = labels.astype(int)
 out.reset_index(names='UID', inplace=True)
@@ -59,5 +59,5 @@ out.reset_index(names='UID', inplace=True)
 os.makedirs(os.path.dirname(OUT_CSV), exist_ok=True)
 out.to_csv(OUT_CSV, index=False, encoding='utf-8-sig')
 
-print(f"[OK] 保存: {OUT_CSV}")
+print(f"[OK] Saved: {OUT_CSV}")
 print(out.head(5))

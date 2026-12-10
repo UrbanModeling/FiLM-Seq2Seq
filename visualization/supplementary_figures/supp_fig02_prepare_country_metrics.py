@@ -7,30 +7,30 @@ from collections import Counter, defaultdict
 PRED_CSV  = r"output/v18/results/results_m95v19.csv"
 USE_COLS  = ["GID_0","UID","year","co2_pred","scenario","cluster","pop"]
 
-# ========= 国家清单（按国家输出；cluster 全选）=========
+# ========= Countries (all clusters) =========
 COUNTRIES = [
     'AUS','AUT','BEL','BGR','BLR','CAN','CHE','CYP','CZE','DEU','DNK','ESP','EST','FIN','FRA','GBR','GRC','HRV',
     'HUN','IRL','ISL','ITA','JPN','LIE','LTU','LUX','LVA','MCO','MLT','NLD','NOR','NZL','POL','PRT','ROU','RUS',
     'SVK','SVN','SWE','TUR','UKR','USA'
 ]
 
-# ========= 区域映射（可根据你的口径替换）=========
+# ========= Region mapping =========
 WE_WIDE = {'AUT','BEL','FRA','DEU','LIE','LUX','MCO','NLD','CHE'}
 NA      = {'USA','CAN'}
 REGION_MAP = {}
 REGION_MAP.update({c: "Western Europe" for c in WE_WIDE})
 REGION_MAP.update({c: "North America" for c in NA})
-# 其他未映射国家 → "Other"
+# Unmapped countries -> "Other"
 
-# ========= 过滤与显示参数 =========
-SCENARIO   = "BAU"              # 可设为 ["BAU","SSP1"] 或 None
+# ========= Filters and display =========
+SCENARIO   = "BAU"  # or ["BAU", "SSP1"] or None
 NEED_YEARS = [2021, 2035, 2036, 2050]
-EPS_GROW   = 0.0                # >EPS_GROW 记为 up，<-EPS_GROW 记为 down，其他记为 flat
-EPS_DEN    = 1e-9               # 百分比/人均分母的极小值，避免除零
-SIG_N      = 3                  # 打印显示 3 位有效数字
+EPS_GROW   = 0.0  # > EPS_GROW: up, < -EPS_GROW: down, else flat
+EPS_DEN    = 1e-9  # guard against division by zero
+SIG_N      = 3  # significant digits for printing
 pd.options.display.float_format = lambda x: f"{x:.{SIG_N}g}"
 
-# ========= 工具 =========
+# ========= Helpers =========
 def sgn(v, eps=0.0):
     if v >  eps: return "up"
     if v < -eps: return "down"
@@ -38,14 +38,14 @@ def sgn(v, eps=0.0):
 
 def build_city_panel(df_sub):
     """
-    生成城市层面的宽表：
-      - c2021, c2035, c2036, c2050：端点年 CO2
-      - x1, x2：2021–2035 / 2036–2050 两段 CO2 均值
-      - p2050：2050 年人口
-    仅保留四年都有 co2_pred 且 2021/2036 != 0，且能算出 x1/x2 的城市；
-    返回 DataFrame(index=UID)
+    City-level wide table:
+        - c2021, c2035, c2036, c2050: CO2 in end-point years
+        - x1, x2: mean CO2 over 2021-2035 / 2036-2050
+        - p2050: population in 2050
+    Keeps cities with co2_pred in all four years, non-zero 2021/2036, and valid x1/x2.
+    Returns a DataFrame indexed by UID.
     """
-    # 用全部年份计算时间段均值
+    # Period means from all years
     d_all = df_sub[["UID", "year", "co2_pred", "pop"]].copy()
     if d_all.empty:
         return pd.DataFrame(index=[])
@@ -55,14 +55,14 @@ def build_city_panel(df_sub):
     if d_all.empty:
         return pd.DataFrame(index=[])
 
-    # 端点年
+    # End-point years
     d_end = d_all[d_all["year"].isin(NEED_YEARS)].copy()
     if d_end.empty:
         return pd.DataFrame(index=[])
 
     p_co2 = d_end.pivot_table(index="UID", columns="year",
                               values="co2_pred", aggfunc="first")
-    # 必须 4 个年份都有
+    # All four years required
     for y in NEED_YEARS:
         if y not in p_co2.columns:
             return pd.DataFrame(index=[])
@@ -79,7 +79,7 @@ def build_city_panel(df_sub):
         2050: "c2050",
     })
 
-    # 时间段均值：X1, X2
+    # Period means x1, x2
     d1 = d_all[(d_all["year"] >= 2021) & (d_all["year"] <= 2035)]
     d2 = d_all[(d_all["year"] >= 2036) & (d_all["year"] <= 2050)]
 
@@ -94,7 +94,7 @@ def build_city_panel(df_sub):
     p_co2["x1"] = x1.loc[idx]
     p_co2["x2"] = x2.loc[idx]
 
-    # 人口 2050
+    # Population in 2050
     if "pop" in d_all.columns:
         p_pop = d_all[d_all["year"] == 2050].pivot_table(
             index="UID", columns="year", values="pop", aggfunc="first"
@@ -108,29 +108,29 @@ def build_city_panel(df_sub):
 
 def compute_metrics(panel):
     """
-    给定城市面板（每行一城），返回聚合指标（dict）
-    - 城市类型（4 类）：基于 X1→X2 (mean CO2) 与 Y1→Y2 (growth rate) 的 up/down
-    - flat 单独统计：X_flat / Y_flat / XY_flat_both
-    - 2050==0 / 2050<0 数量/占比
-    - 2050 CO2 平均/方差/总量/中位数
-    - 3 段减排量与减排百分比（全国聚合口径）
-    - 2050 人均 CO2 平均/方差/中位数
+    Aggregate metrics for a city panel (one row per city), returned as a dict:
+    - city type (4 classes): up/down of x1->x2 (mean CO2) and y1->y2 (growth rate)
+    - flat cases counted separately: X_flat / Y_flat / XY_flat_both
+    - count/share of 2050 == 0 and 2050 < 0
+    - 2050 CO2 mean/variance/total/median
+    - reductions and percentages for 3 periods (national totals)
+    - 2050 per-capita CO2 mean/variance/median
     """
     out = {}
     if panel.empty:
         return None
 
-    # —— 两段增长率：Y1, Y2 ——（2021 & 2036 作为分母，之前已确保不为 0）
+    # Growth rates y1, y2 (2021 and 2036 as denominators, non-zero)
     r1 = (panel["c2035"] - panel["c2021"]) / panel["c2021"]   # 2021→2035
     r2 = (panel["c2050"] - panel["c2036"]) / panel["c2036"]   # 2036→2050
 
-    # —— X/Y 方向变化 —— 
-    dx = panel["x2"] - panel["x1"]   # X: 均值排放变化
-    dy = r2 - r1                     # Y: 增长率变化
+    # Direction of change in x and y
+    dx = panel["x2"] - panel["x1"]  # x: change in mean CO2
+    dy = r2 - r1  # y: change in growth rate
 
     cnt = Counter()
 
-    # flat 相关
+    # Flat cases
     x_flat = 0
     y_flat = 0
     xy_flat_both = 0
@@ -146,14 +146,14 @@ def compute_metrics(panel):
         if (sdx == "flat") and (sdy == "flat"):
             xy_flat_both += 1
 
-        # 4 类型只统计 up/down，flat 不并入任何一类
+        # Types count up/down only; flat is excluded
         if (sdx != "flat") and (sdy != "flat"):
             cnt[(sdx, sdy)] += 1
 
     N = len(panel)
     out["N"] = N
 
-    # —— 4 类城市类型：↑↑、↑↓、↓↑、↓↓ —— 
+    # Four city types
     mapping = {
         ("up",   "up"):   "↑↑",
         ("up",   "down"): "↑↓",
@@ -165,7 +165,7 @@ def compute_metrics(panel):
         out[f"{label}_count"] = c
         out[f"{label}_pct"]   = 100.0 * c / N if N else 0.0
 
-    # —— flat 单独统计 —— 
+    # Flat counts
     out["X_flat_count"] = x_flat
     out["X_flat_pct"]   = 100.0 * x_flat / N if N else 0.0
 
@@ -175,12 +175,12 @@ def compute_metrics(panel):
     out["XY_flat_both_count"] = xy_flat_both
     out["XY_flat_both_pct"]   = 100.0 * xy_flat_both / N if N else 0.0
 
-    # —— 2021→2050 有减排的城市数/比例（端点比较）——
+    # Cities with a 2021->2050 reduction
     red_mask = panel["c2050"] < panel["c2021"]
     out["city_red_2021_2050_count"] = int(red_mask.sum())
     out["city_red_2021_2050_pct"]   = 100.0 * red_mask.mean() if len(panel) else 0.0    
 
-    # —— 2050 ==0 / <0 ——（按城市计数）
+    # 2050 == 0 / < 0 (city counts)
     eq0 = int((panel["c2050"] == 0).sum())
     lt0 = int((panel["c2050"] < 0).sum())
     out["2050==0_count"] = eq0
@@ -188,13 +188,13 @@ def compute_metrics(panel):
     out["2050<0_count"]  = lt0
     out["2050<0_pct"]    = 100.0 * lt0 / N if N else 0.0
 
-    # —— 2050 CO2 平均、方差（总体方差 ddof=0）——
+    # 2050 CO2 mean and variance (ddof=0)
     out["co2_2050_mean"]   = float(panel["c2050"].mean())
     out["co2_2050_var"]    = float(panel["c2050"].var(ddof=0))
-    out["co2_2050_sum"]    = float(panel["c2050"].sum())      # 2050 总量（各城市求和）
-    out["co2_2050_median"] = float(panel["c2050"].median())   # 2050 中位数（以城市为单位）
+    out["co2_2050_sum"]    = float(panel["c2050"].sum())  # 2050 total
+    out["co2_2050_median"] = float(panel["c2050"].median())  # 2050 median across cities
 
-    # —— 聚合减排（全国口径）——
+    # Aggregate reductions (national)
     s21 = float(panel["c2021"].sum())
     s35 = float(panel["c2035"].sum())
     s36 = float(panel["c2036"].sum())
@@ -218,10 +218,10 @@ def compute_metrics(panel):
     out["red_2021_2035"]      = red_21_35
     out["red_2021_2035_pct"]  = pct_21_35
 
-    # —— 2050 人均 CO2（三个口径：不加权均值/方差/中位数）——
+    # 2050 per-capita CO2 (unweighted mean/variance/median)
     p2050_raw = panel["p2050"]
     if p2050_raw.notna().any():
-        m = p2050_raw > 0                       # 只保留人口>0
+        m = p2050_raw > 0  # pop > 0 only
         p2050 = (p2050_raw[m])
         c2050 = (panel.loc[m, "c2050"])
     
@@ -242,7 +242,7 @@ def compute_metrics(panel):
     return out
 
 def main():
-    # —— 读取预测表（全选 cluster）——
+    # Load projections (all clusters)
     first_cols = pd.read_csv(PRED_CSV, nrows=1).columns
     df = pd.read_csv(PRED_CSV, usecols=[c for c in USE_COLS if c in first_cols])
     df = df[df["GID_0"].isin(COUNTRIES)].copy()
@@ -254,9 +254,9 @@ def main():
             df = df[df["scenario"] == SCENARIO]
 
     if df.empty:
-        raise SystemExit("筛选后无数据，请检查 COUNTRIES/SCENARIO。")
+        raise SystemExit("No data after filtering; check COUNTRIES/SCENARIO.")
 
-    # —— 按国家统计 —— 
+    # By country
     rows_country = []
     for c in COUNTRIES:
         g = df[df["GID_0"] == c]
@@ -270,11 +270,11 @@ def main():
         rows_country.append(met)
 
     if not rows_country:
-        raise SystemExit("无有效国家（缺必要年份或 2021/2036 为 0，或无法计算两段均值）。")
+        raise SystemExit("No valid country (missing years, zero 2021/2036, or no period means).")
 
     out_country = pd.DataFrame(rows_country).set_index("GID_0").sort_index()
 
-    # —— 按区域统计（把国家映射到区域后，重新在城市级合并计算，保持口径一致）——
+    # By region (recomputed from cities for consistency)
     df["Region"] = df["GID_0"].map(lambda cc: REGION_MAP.get(cc, "Other"))
     rows_region = []
     for region, g in df.groupby("Region"):
@@ -289,14 +289,14 @@ def main():
 
     out_region = pd.DataFrame(rows_region).set_index("Region").sort_index()
 
-    print("\n[按国家统计 | 3位有效数字显示]")
+    print("\n[By country | 3 significant digits]")
     pd.options.display.width = 240
     print(out_country)
 
-    print("\n[按区域统计 | 3位有效数字显示]")
+    print("\n[By region | 3 significant digits]")
     print(out_region)
 
-    # —— 导出 —— 
+    # Export
     out_country.to_csv( fr"output/v18/time_series/by_country_{SCENARIO}.csv",float_format='%.3f', encoding="utf-8-sig")
 #    out_region.to_csv( fr"output/v18/time_series/by_region_{SCENARIO}.csv", float_format='%.3f', encoding="utf-8-sig")
 

@@ -2,9 +2,9 @@
 """
 Supplementary Data Fig. 6: model validation comparison
 - 2x3 layout with five subplots: Proposed, LSTM, RF, XGBoost, Transformer
-- 共享样式配置
-- 显示 RMSE
-- 右侧增加颜色棒
+- Shared style
+- Shows RMSE
+- Shared colorbar on the right
 """
 
 import numpy as np
@@ -15,7 +15,7 @@ from matplotlib.ticker import MaxNLocator, ScalarFormatter
 from sklearn.metrics import r2_score, mean_squared_error
 
 # ==========================================
-# 1. 全局样式参数
+# 1. Style
 # ==========================================
 FONT_FAMILY        = 'Arial'
 WEIGHT             = 'normal'
@@ -32,13 +32,13 @@ SAVE_DPI           = 300
 BINS               = 200
 OUTPUT_PATH        = r"output/figures/Supplementary_Data_Fig_6.png"
 
-# 全局字体设置
+# Fonts
 plt.rcParams['font.family'] = FONT_FAMILY
 plt.rcParams['font.size']   = BASE_FONTSIZE
 plt.rcParams['font.weight'] = WEIGHT
 
 # ==========================================
-# 2. 数据源配置
+# 2. Data sources
 # ==========================================
 DATA_SOURCES = [
     {
@@ -66,7 +66,7 @@ DATA_SOURCES = [
 X_COL, Y_COL = "co2_true", "co2_pred"
 
 # ==========================================
-# 3. 工具类：零值特判格式化器
+# 3. Zero-aware tick formatter
 # ==========================================
 class NoZeroScalarFormatter(ScalarFormatter):
     def __call__(self, x, pos=None):
@@ -81,7 +81,7 @@ def get_formatter():
     sci.set_useOffset(True)
     return sci
 
-# 4. 绘图核心函数 (已修改)
+# 4. Plot function
 # ==========================================
 def load_validation_xy(csv_path, xcol, ycol):
     df = pd.read_csv(csv_path, usecols=lambda col: col in {xcol, ycol, 'split'})
@@ -100,7 +100,7 @@ def histogram_extent(x, y):
 
 
 def plot_single_panel(ax, csv_path, title, xcol, ycol, shared_vmax):
-    # --- 读取数据 ---
+    # Load
     try:
         x, y = load_validation_xy(csv_path, xcol, ycol)
     except FileNotFoundError:
@@ -109,19 +109,19 @@ def plot_single_panel(ax, csv_path, title, xcol, ycol, shared_vmax):
     if len(x) == 0:
         return None
 
-    # --- 计算可视范围 ---
+    # Plot limits
     lo, hi = histogram_extent(x, y)
 
-    # --- 绘图 ---
+    # Plot
     ax.scatter(x, y, s=4, c='0.75', alpha=0.25, edgecolors='none', rasterized=True)
 
-    # 2. 二维直方图 (修改部分：直接使用 H，不除以 sum)
+    # 2. 2D histogram (counts)
     H, xe, ye = np.histogram2d(x, y, bins=BINS, range=[[lo, hi], [lo, hi]])
     
-    # H.T 是为了匹配 pcolormesh 的坐标轴方向
+    # H.T matches pcolormesh orientation
     H_plot = H.T 
     
-    # 设置 vmin=1，保证只有 >=1 个点的地方才有颜色，0 个点的地方透明或背景色
+    # vmin=1: empty bins stay transparent
     mesh = ax.pcolormesh(
         xe, ye, H_plot,
         cmap='RdYlBu_r',
@@ -131,7 +131,7 @@ def plot_single_panel(ax, csv_path, title, xcol, ycol, shared_vmax):
         rasterized=True
     )
 
-    # 3. 辅助线 & 统计 (保持不变)
+    # 3. Reference lines and stats
     ax.plot([lo, hi], [lo, hi], '--', color='red', lw=1)
     
     if len(x) > 1:
@@ -150,7 +150,7 @@ def plot_single_panel(ax, csv_path, title, xcol, ycol, shared_vmax):
         bbox=dict(facecolor='white', alpha=0.6, edgecolor='none', pad=3)
     )
 
-    # --- 样式设置 (保持不变) ---
+    # Styling
     ax.set_title(title, fontsize=TITLE_FONTSIZE, pad=10)
     ax.set_xlim(lo, hi)
     ax.set_ylim(lo, hi)
@@ -167,7 +167,7 @@ def plot_single_panel(ax, csv_path, title, xcol, ycol, shared_vmax):
     return mesh
 
 # ==========================================
-# 5. 主程序 (修改 Label)
+# 5. Main
 # ==========================================
 def main():
     # Use one normalization across all panels so the shared colorbar is valid.
@@ -194,11 +194,11 @@ def main():
     for ax in axes_flat[len(DATA_SOURCES):]:
         ax.remove()
 
-    # 在右侧添加共享的颜色棒
+    # Shared colorbar on the right
     if last_mesh:
         cbar = fig.colorbar(last_mesh, ax=list(axes_flat[:len(DATA_SOURCES)]),
                             fraction=0.035, aspect=35, pad=0.03)
-        cbar.set_label('Count', fontsize=AXLABEL_FONTSIZE) # <--- 改这里：Label 改为 Count
+        cbar.set_label('Count', fontsize=AXLABEL_FONTSIZE)
         cbar.ax.tick_params(labelsize=TICKLABEL_FONTSIZE)
 
     fig.savefig(OUTPUT_PATH, dpi=SAVE_DPI, bbox_inches='tight')

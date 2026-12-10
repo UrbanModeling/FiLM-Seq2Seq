@@ -6,24 +6,24 @@ Created on Tue Nov 11 15:58:29 2025
 import os
 import pandas as pd
 
-# 输入
+# Inputs
 CSV_LEFT  = r"output/v17_fi_ablation/summary/all_ablation_feature_v17.csv"
 CSV_RIGHT = r"output/v17_fi_permimp/summary/all_permimp_feature_v17.csv"
 OUT_DIR   = r"output/v17/corr"
 os.makedirs(OUT_DIR, exist_ok=True)
 
 def pick_metric(df):
-    m = "rel_increase_mean"          # ← 改成你要的列名
+    m = "rel_increase_mean"  # metric column
     return m    
 
 def summarize_by_feature(csv_path, label):
     df = pd.read_csv(csv_path)
 
-    # 保障 feature 列存在（大小写容错）
+    # Ensure a feature column (case-insensitive)
     if "feature" not in df.columns:
         alts = [c for c in df.columns if c.lower() == "feature"]
         if not alts:
-            raise ValueError(f"{label}: 缺少 feature 列")
+            raise ValueError(f"{label}: missing feature column")
         df = df.rename(columns={alts[0]: "feature"})
 
     m = pick_metric(df)
@@ -52,7 +52,7 @@ def summarize_by_feature(csv_path, label):
     stats.to_csv(out, float_format="%.3f")
     print(f"[Saved] {out} (metric={m})")
 
-# 分别按 feature 统计（不做配对）
+# Stats by feature (unpaired)
 summarize_by_feature(CSV_LEFT,  "ablation")
 summarize_by_feature(CSV_RIGHT, "permimp")
 print("Done:", OUT_DIR)

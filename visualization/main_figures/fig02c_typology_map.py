@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Cluster 分布图（按数据出现顺序着色，不排序）
+Map of city typologies
 """
 import numpy as np
 import pandas as pd
@@ -12,28 +12,28 @@ from pyproj import CRS
 
 plt.rcParams['font.family'] = 'Arial'
 
-# ====== 路径与参数 ======
-CSV = r"output/v18/cluster_for_plot_v18.csv"  # 必含列: UID, cluster
-CITY_SHP = r"data/raw/Annex1_city.shp"      # 必含列: UID
+# ====== Paths and parameters ======
+CSV = r"output/v18/cluster_for_plot_v18.csv"  # columns: UID, cluster
+CITY_SHP = r"data/raw/Annex1_city.shp"  # column: UID
 COUNTRY_SHP = r"data/raw/geoBoundariesCGAZ_ADM0.shp"
 
 FIGSIZE = (11, 6)
 POINT_SIZE = 10
 EDGE_LW = 0.1
-BG_FACE = "#FCFCFC"   # 国家底图填充灰
-BG_EDGE = "#aaaaaa"   # 国家边界线
+BG_FACE = "#FCFCFC"  # country fill
+BG_EDGE = "#aaaaaa"  # country borders
 TITLE = "Global Cities — Cluster distribution"
 
-# ====== 简易控制参数 ======
-GRID_LON_STEP = 60   # 经度网格间隔（度）
-GRID_LAT_STEP = 30   # 纬度标注间隔（度）
-LAT_LABEL_STEP = 30  # 纬度标注间隔（度）
+# ====== Plot settings ======
+GRID_LON_STEP = 60  # longitude grid step (deg)
+GRID_LAT_STEP = 30  # latitude grid step (deg)
+LAT_LABEL_STEP = 30  # latitude label step (deg)
 LABEL_FONTSIZE = 14
 TITLE_FONTSIZE = 16
 LEGEND_FONTSIZE = 14
 LABEL_COLOR = "black"
 
-# ====== 新增：定义 Cluster 名称映射 ======
+# ====== Cluster names ======
 CLUSTER_NAMES = {
     0: "Intense vertical",
     1: "Stable",
@@ -42,7 +42,7 @@ CLUSTER_NAMES = {
     4: "Moderate vertical"
 }
 
-# 视域限制（去掉南极/高纬区域）：WGS84 下裁剪
+# Clip high latitudes (WGS84)
 LAT_MIN, LAT_MAX = -60, 85
 LON_MIN, LON_MAX = -180, 180
 
@@ -57,14 +57,14 @@ def ensure_crs(gdf, epsg=4326):
         gdf = gdf.set_crs(epsg=epsg)
     return gdf
 
-# ====== 读取与处理 ======
+# ====== Load ======
 df = pd.read_csv(CSV, low_memory=False)
 df = df.loc[:, ["UID", "cluster"]].copy()
 
 df["UID"] = df["UID"].astype(str).str.strip()
 df["cluster_num"] = pd.to_numeric(df["cluster"], errors="raise").astype(float)
 
-# 读矢量并关联
+# Join with geometry
 gdf_city = gpd.read_file(CITY_SHP)
 gdf_city["UID"] = gdf_city["UID"].astype(str).str.strip()
 gdf_city = gdf_city.merge(df[["UID", "cluster_num"]], on="UID", how="inner")
@@ -75,7 +75,7 @@ gdf_ctry = gpd.read_file(COUNTRY_SHP)
 gdf_ctry = gdf_ctry[gdf_ctry.geometry.notna()].copy()
 gdf_ctry = ensure_crs(gdf_ctry, 4326)
 
-# ====== 地理裁剪（去掉南极/高纬） ======
+# ====== Clip high latitudes ======
 clip_poly = box(LON_MIN, LAT_MIN, LON_MAX, LAT_MAX)
 gdf_ctry = gpd.clip(gdf_ctry, clip_poly)
 if gdf_city.geom_type.isin(["Point", "MultiPoint"]).all():
@@ -90,13 +90,13 @@ if gdf_city.geom_type.isin(["Point", "MultiPoint"]).all():
 else:
     gdf_city = gpd.clip(gdf_city, clip_poly)
 
-# ====== 投影到 Robinson ======
+# ====== Robinson projection ======
 gdf_ctry = gdf_ctry.to_crs(ROBIN_CRS)
 gdf_city = gdf_city.to_crs(ROBIN_CRS)
 
 is_point = gdf_city.geom_type.isin(["Point", "MultiPoint"]).all()
 
-# ====== 经纬网与边框 ======
+# ====== Graticule and frame ======
 def build_graticule(lon_step=30, lat_step=15):
     lines = []
     for lat in range(LAT_MIN, LAT_MAX + 1, lat_step):
@@ -128,39 +128,39 @@ frame_outline = build_map_frame()
 def project_point(lon, lat):
     return gpd.GeoSeries([Point(lon, lat)], crs="EPSG:4326").to_crs(ROBIN_CRS).geometry.iloc[0].coords[0]
 
-# ====== cluster -> 颜色（Set2，按首次出现顺序） ======
+# ====== Cluster colors (Set2) ======
 clusters_in_order = sorted(pd.Series(df["cluster_num"]).dropna().unique())
 cmap = plt.get_cmap('Set2')
 colors = [cmap(i / max(len(clusters_in_order) - 1, 1)) for i in range(len(clusters_in_order))]
 color_map = dict(zip(clusters_in_order, colors))
 gdf_city["_color"] = gdf_city["cluster_num"].map(color_map)
 
-# ====== 绘图 ======
+# ====== Plot ======
 fig, ax = plt.subplots(figsize=FIGSIZE, dpi=150)
 
-# 国家底图（灰色）
+# Country basemap
 gdf_ctry.plot(ax=ax, facecolor=BG_FACE, edgecolor=BG_EDGE, linewidth=0.2, zorder=0)
 
-# 经纬网
+# Graticule
 graticule.plot(ax=ax, color="#bbbbbb", linewidth=0.3, linestyle="--", zorder=0.5)
 
-# 城市层（分类颜色）
+# Cities
 if is_point:
     gdf_city.plot(ax=ax, color=gdf_city["_color"], markersize=POINT_SIZE, zorder=1)
 else:
     gdf_city.plot(ax=ax, color=gdf_city["_color"], edgecolor="none", linewidth=EDGE_LW, zorder=1)
 
-# 图例（顺序与 clusters_in_order 一致）
+# Legend
 def _fmt(v):
     try:
         return str(int(v)) if float(v).is_integer() else str(v)
     except:
         return str(v)
 
-legend_order = sorted(color_map.keys())  # 你的 cluster_num 是 float，这里会数值排序
+legend_order = sorted(color_map.keys())
 handles = [Patch(facecolor=color_map[c], edgecolor="none") for c in legend_order]
 
-# 【关键修改】使用字典映射出字符串名称，如果超出0-4的范围则保留原本的数字形式
+# Cluster names (fall back to the number)
 labels = [CLUSTER_NAMES.get(int(c), _fmt(c)) for c in legend_order]
 
 leg = ax.legend(
@@ -173,17 +173,17 @@ leg = ax.legend(
 if hasattr(leg, "_legend_box"):
     leg._legend_box.align = "left"
 
-# 椭圆边框（投影边界线，黑色）
+# Projection outline
 frame_outline.plot(ax=ax, color="black", linewidth=1.0, zorder=5)
 
-# 边框与标题
+# Frame and title
 ax.set_title(TITLE, fontsize=TITLE_FONTSIZE)
 for spine in ax.spines.values():
     spine.set_visible(False)
     spine.set_linewidth(1.0)
 ax.tick_params(left=False, bottom=False, labelleft=False, labelbottom=False)
 
-# 经度（底边）
+# Longitude labels (bottom)
 lons_for_label = list(range(LON_MIN, LON_MAX + 1, GRID_LON_STEP))
 if len(lons_for_label) > 2:
     lons_iter = lons_for_label[1:-1]
@@ -197,7 +197,7 @@ for lon in lons_iter:
     except Exception:
         pass
 
-# 纬度（右侧外侧）
+# Latitude labels (right)
 x_min, x_max = ax.get_xlim()
 x_off = (x_max - x_min) * 0.02
 for lat in range(LAT_MIN, LAT_MAX + 1, LAT_LABEL_STEP):
