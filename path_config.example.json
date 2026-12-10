@@ -1,0 +1,12 @@
+{
+  "project_root": "/path/to/project",
+  "historical_city_csv": "data/merged_annex1_v9_sspco2_units.csv",
+  "historical_city_with_typology_csv": "data/merged_annex1_v9_sspco2_units_cluster.csv",
+  "national_unfccc_csv": "/path/to/licensed-or-downloaded/national_inventory.csv",
+  "ssp_co2_csv": "/path/to/licensed-or-downloaded/ssp_co2.csv",
+  "city_boundaries": "/path/to/city_boundaries.shp",
+  "country_boundaries": "/path/to/country_boundaries.shp",
+  "projection_output_dir": "output/projections",
+  "figure_output_dir": "output/figures"
+}
+

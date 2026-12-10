@@ -1,0 +1,16 @@
+numpy
+pandas
+scipy
+scikit-learn
+statsmodels
+torch
+xgboost
+joblib
+matplotlib
+seaborn
+geopandas
+shapely
+pyproj
+fiona
+tqdm
+
