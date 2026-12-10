@@ -19,8 +19,6 @@ This runs on the bundled sample. Results are saved to `output/projection/` and `
   - `ssp_sample.csv`: SSP1–SSP5 trajectories of the 5 features, 2005–2100.
 - **Full dataset**: place it at `data/raw/city_data.csv` and `data/raw/ssp_data.csv`; it is used automatically instead of the sample.
 
-See `docs/data.md` for the source datasets.
-
 ## Sample results
 
 Validation R² (5-fold time-based CV, default settings):
@@ -76,11 +74,14 @@ Edit the configuration block at the top of each script (countries, scenarios, fe
 │   ├── 03_projection/            # FiLMSeq2Seq SSP/BAU projections
 │   └── 04_validation/            # Time-based CV of FiLMSeq2Seq and comparison models
 ├── analysis/                     # Statistical and ablation analyses
-├── visualization/                # Main-text and supplementary figures
-└── docs/                         # Data, pipeline and figure documentation
+└── visualization/                # Main-text and supplementary figures (fig02–fig05, supp_fig01–06)
 ```
 
-Only `03_projection` and `04_validation` run on the sample; other steps need the original source data (see `path_config.example.json` and `docs/`).
+Only `03_projection` and `04_validation` run on the sample. The other steps need the original source data; set the paths at the top of each script. Order:
+
+1. `01_preprocessing`: `convert_ssp_units` → `downscale_ssp_co2` → `convert_historical_units` → `clean_merged_city_data` → `downscale_unfccc_co2` (→ `replace_gdp_population`)
+2. `02_typology`: `select_cluster_count` → `fit_city_typologies` → `merge_typology_labels`
+3. `03_projection`, `04_validation`, then `analysis/` and `visualization/`
 
 ## Citation
 
