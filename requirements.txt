@@ -5,13 +5,10 @@ scikit-learn
 statsmodels
 torch
 xgboost
-joblib
 matplotlib
 adjustText
-seaborn
 geopandas
 shapely
 pyproj
 fiona
-tqdm
 
