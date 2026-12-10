@@ -99,3 +99,7 @@ If you use this code, please cite:
   doi       = {10.1016/j.uclim.2026.103160}
 }
 ```
+
+## License
+
+MIT License. See `LICENSE`.
