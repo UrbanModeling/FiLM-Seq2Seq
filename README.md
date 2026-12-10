@@ -14,14 +14,16 @@ This runs on the bundled sample. Results are saved to `output/projection/` and `
 
 ## Data
 
-- **Sample** (`data/sample/`): `city_sample.csv` has 150 randomly selected cities (50 each from the USA, Japan and Germany), 2001–2020, with the five projection features (`gdp`, `pop`, `builtup_area`, `cropland_area`, `forest_area`), the target `co2` (downscaled UNFCCC emissions, t CO₂), `ssp_co2` (used in validation) and the urban typology label `cluster`. `ssp_sample.csv` has the SSP1–SSP5 trajectories of the five features, 2005–2100.
-- **Full dataset**: place it at `data/raw/city_data.csv` and `data/raw/ssp_data.csv`; it is used automatically instead of the sample, and all 42 countries in `COUNTRY_CODES` are processed.
+- **Sample** (`data/sample/`): 150 random cities (50 each from USA, JPN, DEU), 2001–2020.
+  - `city_sample.csv`: 5 features (`gdp`, `pop`, `builtup_area`, `cropland_area`, `forest_area`), target `co2` (t CO₂), `ssp_co2`, typology `cluster`.
+  - `ssp_sample.csv`: SSP1–SSP5 trajectories of the 5 features, 2005–2100.
+- **Full dataset**: place it at `data/raw/city_data.csv` and `data/raw/ssp_data.csv`; it is used automatically instead of the sample.
 
 See `docs/data.md` for the source datasets.
 
 ## Sample results
 
-Mean validation R² of the 5-fold time-based cross-validation with the default settings:
+Validation R² (5-fold time-based CV, default settings):
 
 | Model | DEU | JPN | USA |
 |---|---|---|---|
@@ -31,13 +33,19 @@ Mean validation R² of the 5-fold time-based cross-validation with the default s
 | Random forest | 0.968 | 0.997 | 0.990 |
 | XGBoost | 0.967 | 0.996 | 0.985 |
 
-Projected change in mean city CO₂ from 2021 to 2050: DEU 0.0% (BAU), +0.1% (SSP1), 0.0% (SSP5); JPN −10.7%, −6.2%, −7.0%; USA −28.8%, −24.9%, −33.8%.
+Change in mean city CO₂, 2021–2050:
 
-Because the sample is small, its results differ from those on the full dataset. To reproduce the paper, use the full dataset.
+| Scenario | DEU | JPN | USA |
+|---|---|---|---|
+| BAU | 0.0% | −10.7% | −28.8% |
+| SSP1 | +0.1% | −6.2% | −24.9% |
+| SSP5 | 0.0% | −7.0% | −33.8% |
+
+Results on the small sample differ from the paper; use the full dataset to reproduce it.
 
 ## Model comparison
 
-The comparison models reported in the paper (Supplementary Fig. 6) run on the same data, folds and seed:
+Baselines in Supplementary Fig. 6 (same data, folds and seed):
 
 ```bash
 python pipeline/04_validation/baseline_lstm_time_cv.py
@@ -48,11 +56,14 @@ python pipeline/04_validation/baseline_xgboost_time_cv.py
 
 ## Configuration
 
-Edit the configuration block at the top of each script to change experiment settings (countries, scenarios, features, sequence length, prediction horizon, epochs, number of folds, MC Dropout samples, etc.). The scripts use the GPU when one is available; install the PyTorch build that matches your CUDA environment.
+Edit the configuration block at the top of each script (countries, scenarios, features, epochs, folds, MC samples, etc.). A GPU is used when available.
 
 ## Model
 
-FiLMSeq2Seq is an LSTM encoder–decoder with Luong attention. A learned city embedding modulates the input features through FiLM (feature-wise linear modulation), so one model per country captures city-specific responses. Future features follow linear extrapolation (BAU) or a blend of SSP trajectories and linear trends (SSP1, SSP5). Uncertainty is estimated with Monte Carlo Dropout (20 samples, 5–95% interval).
+- LSTM encoder–decoder with Luong attention, one model per country
+- City embedding modulates input features via FiLM
+- Future features: linear trend (BAU) or 50/50 blend of SSP trajectory and linear trend (SSP1, SSP5)
+- Uncertainty: Monte Carlo Dropout, 20 samples, 5–95% interval
 
 ## Repository Structure
 
@@ -69,7 +80,7 @@ FiLMSeq2Seq is an LSTM encoder–decoder with Luong attention. A learned city em
 └── docs/                         # Data, pipeline and figure documentation
 ```
 
-Only `pipeline/03_projection` and `pipeline/04_validation` run on the sample. The other scripts need the original source data (city boundaries, gridded inputs, national inventories); `path_config.example.json` lists the required inputs, and `docs/pipeline.md` and `docs/figures.md` describe each step.
+Only `03_projection` and `04_validation` run on the sample; other steps need the original source data (see `path_config.example.json` and `docs/`).
 
 ## Citation
 
